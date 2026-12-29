@@ -8,6 +8,8 @@
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- Same input, same file: deploys skip the upload when the parser has not changed -->
+    <project.build.outputTimestamp>2026-01-01T00:00:00Z</project.build.outputTimestamp>
     <corenlp.version>3.5.2</corenlp.version>
   </properties>
 
