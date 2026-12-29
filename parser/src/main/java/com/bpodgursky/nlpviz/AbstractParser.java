@@ -1,10 +1,10 @@
 package com.bpodgursky.nlpviz;
 
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Properties;
 
-import com.google.common.collect.Lists;
 import edu.stanford.nlp.ling.CoreAnnotations;
 import edu.stanford.nlp.ling.CoreLabel;
 import edu.stanford.nlp.pipeline.Annotation;
@@ -13,7 +13,6 @@ import edu.stanford.nlp.trees.Tree;
 import edu.stanford.nlp.trees.TreeCoreAnnotations;
 import edu.stanford.nlp.util.CoreMap;
 import org.json.JSONArray;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 public abstract class AbstractParser {
@@ -24,7 +23,7 @@ public abstract class AbstractParser {
     pipeline = new StanfordCoreNLP(properties);
   }
 
-  public JSONArray parse(String text) throws JSONException {
+  public JSONArray parse(String text) {
     Annotation document = new Annotation(text);
     pipeline.annotate(document);
 
@@ -42,9 +41,9 @@ public abstract class AbstractParser {
     return array;
   }
 
-  public static JSONObject toJSON(Tree tree, Iterator<CoreLabel> labels) throws JSONException {
+  public static JSONObject toJSON(Tree tree, Iterator<CoreLabel> labels) {
 
-    List<JSONObject> children = Lists.newArrayList();
+    List<JSONObject> children = new ArrayList<>();
     for (Tree child : tree.getChildrenAsList()) {
       children.add(toJSON(child, labels));
     }
@@ -58,8 +57,6 @@ public abstract class AbstractParser {
       String pos = next.get(CoreAnnotations.PartOfSpeechAnnotation.class);
       String ne = next.get(CoreAnnotations.NamedEntityTagAnnotation.class);
 
-      System.out.println(pos);
-
       obj.put("word", word);
       obj.put("pos", pos);
       obj.put("ne", ne);
@@ -67,9 +64,7 @@ public abstract class AbstractParser {
 
     }else{
 
-//      System.out.println(tree.label());
-
-      obj.put("type", tree.label());
+      obj.put("type", tree.label().value());
     }
 
     return new JSONObject()

@@ -10,7 +10,7 @@ public class EnglishParser extends AbstractParser {
 
   private static Properties getProperties(){
     Properties props = new Properties();
-    props.put("annotators", "tokenize, ssplit, pos, lemma, ner, parse, dcoref");
+    props.put("annotators", "tokenize, ssplit, pos, lemma, ner, parse");
     return props;
   }
 

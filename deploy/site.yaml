@@ -1,0 +1,119 @@
+# Static site in a private S3 bucket, and the parser on Lambda, both behind
+# CloudFront. Deploy in us-east-1.
+Transform: AWS::Serverless-2016-10-31
+# Leave Domain and CertArn empty to use only the CloudFront address.
+Parameters:
+  Domain: {Type: String, Default: ""}
+  CertArn: {Type: String, Default: ""}
+Conditions:
+  HasDomain: !Not [!Equals [!Ref CertArn, ""]]
+Resources:
+  Parser:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: java21
+      Handler: com.bpodgursky.nlpviz.Handler
+      CodeUri: ../parser/target/parser.jar
+      MemorySize: 2048
+      Timeout: 30
+      ReservedConcurrentExecutions: 5  # caps the bill
+      # Start from a snapshot taken after the language models are loaded
+      SnapStart: {ApplyOn: PublishedVersions}
+      AutoPublishAlias: live
+      FunctionUrlConfig: {AuthType: AWS_IAM}  # only CloudFront may call it
+  ParserLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${Parser}", RetentionInDays: 14}
+  ParserUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunctionUrl
+      FunctionName: !Ref Parser.Alias
+      FunctionUrlAuthType: AWS_IAM
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Site}"
+  ParserInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Parser.Alias
+      InvokedViaFunctionUrl: true
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Site}"
+  ParserAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig: {Name: !Sub "${AWS::StackName}-parser", OriginAccessControlOriginType: lambda, SigningBehavior: always, SigningProtocol: sigv4}
+  ParserCache:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: !Sub "${AWS::StackName}-parser"
+        MinTTL: 0
+        DefaultTTL: 0
+        MaxTTL: 604800
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+          CookiesConfig: {CookieBehavior: none}
+          HeadersConfig: {HeaderBehavior: none}
+          QueryStringsConfig: {QueryStringBehavior: whitelist, QueryStrings: [text, lang]}
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+  Access:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig: {Name: !Ref AWS::StackName, OriginAccessControlOriginType: s3, SigningBehavior: always, SigningProtocol: sigv4}
+  Site:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Ref AWS::StackName
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        PriceClass: PriceClass_100
+        Aliases: !If [HasDomain, [!Ref Domain], !Ref AWS::NoValue]
+        ViewerCertificate: !If
+          - HasDomain
+          - {AcmCertificateArn: !Ref CertArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021}
+          - {CloudFrontDefaultCertificate: true}
+        Origins:
+          - Id: s3
+            DomainName: !GetAtt Bucket.RegionalDomainName
+            OriginAccessControlId: !Ref Access
+            S3OriginConfig: {OriginAccessIdentity: ""}
+          - Id: parser
+            DomainName: !Select [2, !Split ["/", !GetAtt ParserUrl.FunctionUrl]]
+            OriginAccessControlId: !Ref ParserAccess
+            CustomOriginConfig: {OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2]}
+        CacheBehaviors:
+          - PathPattern: /parser
+            TargetOriginId: parser
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            CachePolicyId: !Ref ParserCache
+        DefaultCacheBehavior:
+          TargetOriginId: s3
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # AWS managed: CachingOptimized
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudfront.amazonaws.com}
+            Action: s3:GetObject
+            Resource: !Sub "${Bucket.Arn}/*"
+            Condition: {StringEquals: {"AWS:SourceArn": !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Site}"}}
+Outputs:
+  Bucket: {Value: !Ref Bucket}
+  DistributionId: {Value: !Ref Site}
+  Address: {Value: !GetAtt Site.DomainName}

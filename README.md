@@ -1,27 +1,26 @@
 nlpviz
 ======
 
-Source code for a sentence parse tree visualization found here: http://nlpviz.bpodgursky.com/
+Source code for a sentence parse tree visualization found here: https://nlpviz.bpodgursky.com/
 
-Getting Started
----------------
+How it works
+------------
 
-Build the code with:
+- `www/` is the page. It draws the parse tree in the browser.
+- `parser/` is the parser, a Java function on AWS Lambda. It runs Stanford CoreNLP
+  on `GET /parser?text=...&lang=en` (or `lang=es`) and returns the tree as JSON.
+- `deploy/` puts both behind one CloudFront address.
 
-`mvn compile`
+The function starts from a snapshot taken after the language models are loaded
+(Lambda SnapStart), so visitors don't wait for them.
 
-The first time you run this, it will take some time and network bandwidth to install the
-dependencies - the Stanford NLP core model jar is on its own over 200 MB.
+Building and deploying
+----------------------
 
-Next, start the parsing servlet with:
+You need Java 17 or later, Maven and AWS credentials:
 
-`mvn exec:java`
+    deploy/deploy.sh [domain certificate-arn]
 
-At the end of the output you should see:
-
-```
-15/08/30 20:13:29 INFO com.bpodgursky.nlpviz.api.WebServer: Parse Server is listening on port: 43315
-```
-
-At this point, you can open [http://localhost:43315](http://localhost:43315) in your browser.
-
+This builds the parser, creates or updates everything on AWS, and uploads the page.
+The first build downloads about 370 MB of language models. Only the ones the page
+uses are packaged, because Lambda allows at most 250 MB.
