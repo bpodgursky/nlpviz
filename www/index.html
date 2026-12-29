@@ -4,6 +4,8 @@
 
 <head>
 
+  <meta charset="utf-8">
+
   <title>NLP Parse Visualization</title>
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -115,7 +117,13 @@
     }
   });
 
+  function showMessage(message) {
+    $("#svg-canvas").empty();
+    d3.select("#svg-canvas").append("text").attr("x", 20).attr("y", 40).text(message);
+  }
+
   function renderText(text, language) {
+    showMessage("Parsing...");
     $.ajax({
       type: 'GET',
       dataType: 'html',
@@ -123,6 +131,14 @@
       data: {
         text: text,
         lang: language
+      },
+      error: function (response) {
+        var message = "Sorry, something went wrong. Please try again.";
+        try {
+          message = JSON.parse(response.responseText).error || message;
+        } catch (e) {
+        }
+        showMessage(message);
       },
       success: function (data) {
 
@@ -239,7 +255,7 @@
   if(lang == "en") {
     defaultText = "The outbreak of the Liberal Revolution of 1820 in Lisbon compelled Pedro I's father to return to Portugal in April 1821, leaving him to rule Brazil as regent.";
   }else if(lang == "es"){
-    defaultText = "En 1801, después de la muerte de su hermano mayor, Francisco Antonio, Pedro se convirtió en el segundo en la línea al trono portugués y como tal en príncipe de Beira."
+    defaultText = "En 1801, despuÃ©s de la muerte de su hermano mayor, Francisco Antonio, Pedro se convirtiÃ³ en el segundo en la lÃ­nea al trono portuguÃ©s y como tal en prÃ­ncipe de Beira."
 
     $("#info").append($('<a href="https://nlp.stanford.edu/software/spanish-faq.shtml"></a>').text("Spanish POS tags"));
   }
